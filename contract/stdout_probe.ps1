@@ -1,6 +1,7 @@
 # Contract v1 section 2/8: the GUI-subsystem exe must write to a redirected stdout
 # (launcher pipes and launcher_check.bat / launcher_stop.bat). ASCII only (Windows PowerShell 5.1).
-param([Parameter(Mandatory = $true)][string]$Dir)
+# Copied from all-lines-graph-analysis; only the exe name is a parameter here.
+param([Parameter(Mandatory = $true)][string]$Dir, [string]$ExeName = 'FileListTool.exe')
 $ErrorActionPreference = 'Stop'
 $fail = 0
 function Run([string]$File, [string]$Arguments, [int]$WantCode, [string]$Label) {
@@ -22,7 +23,7 @@ function Run([string]$File, [string]$Arguments, [int]$WantCode, [string]$Label) 
     if (-not $ok) { $script:fail++ }
     return $lines
 }
-$exe = Join-Path $Dir 'AllLinesGraph.exe'
+$exe = Join-Path $Dir $ExeName
 $json = @(Run $exe '--status' 1 'exe --status')
 if ($json.Count -eq 1) { $s = $json[0] | ConvertFrom-Json; if ($s.state -ne 'stopped') { $fail++ } }
 [void](Run $exe '--status --text' 1 'exe --status --text')

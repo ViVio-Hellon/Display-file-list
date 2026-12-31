@@ -12,15 +12,15 @@
 | 段 | 中身 | 状態 |
 |---|---|---|
 | 1 | `before-rust` を push | 済 |
-| 2 | この台帳(機能・データ・外とのつながり) | 済(書き足していく) |
-| 3 | Python の答えを見本として固める(`tests/golden/`) | 下の 4 |
-| 4 | 小さい機能から Rust へ。見本と比べる | 下の 2 |
-| 5 | Python を取り除く | 下の 2 |
-| 6 | Windows の Actions(画面の操作・契約の確認・前の版のデータの引き継ぎ・Python の無い起動) | 下の 7 |
+| 2 | この台帳(機能・データ・外とのつながり) | 済 |
+| 3 | Python の答えを見本として固める(`tests/golden/python_answers.json`) | 済(下の 4) |
+| 4 | 小さい機能から Rust へ。見本と比べる | 済(F1〜F16 すべて。見本と一致) |
+| 5 | Python を取り除く | 済(残りの Python は 0 行。見本の JSON だけ残す) |
+| 6 | Windows の Actions(画面の操作・契約の確認・前の版のデータの引き継ぎ・Python の無い起動) | `.github/workflows/desktop-windows.yml`(結果は下の 9) |
 
 ## 2. 機能の一覧と移し先
 
-Python は約 5,100 行(試験を除く)。移し先は `core/`(業務の処理と振り分け。窓に依存しない)と `src-tauri/`(exe・窓)。
+移す前の Python は約 5,100 行(試験を除く)。いまは 0 行。移し先は `core/`(業務の処理と振り分け。窓に依存しない)と `src-tauri/`(exe・窓)。
 
 | # | 機能 | いまの Python | Rust の移し先 | 見本 |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ Python は約 5,100 行(試験を除く)。移し先は `core/`(業務の処理�
 | F13 | デスクトップ版(窓・ポートなし) | `src-tauri`(Rust)+ `bridge.py`(Python) | `src-tauri`(Rust だけ) | |
 | F14 | 同時に動かさない(ブラウザ版 ⇔ デスクトップ版)・2つ目の起動 | `launch_guard.py`・`src-tauri` | `core/src/instance.rs` | |
 | F15 | 状態・停止(stop.bat) | `process_manager.py` | `core/src/control.rs`(連携契約 v1 の `--status` / `--stop`) | |
-| F16 | 配布フォルダを作る・アイコン・照合の道具 | `scripts/*.py` | Python を使わない形へ(下の 5) | |
+| F16 | 配布フォルダを作る・照合の道具 | `scripts/make_dist.py`・`scripts/compare_with_vba.py` | `scripts/make_dist.ps1`(PowerShell)・`FileListTool.exe --compare-vba`(`core/src/compare_vba.rs`)。アイコンは作り済みの `src-tauri/icons/` をそのまま使う | `behavior.rs` |
 
 ## 3. データ(形を変えない・消さない)
 
@@ -57,13 +57,16 @@ Python は約 5,100 行(試験を除く)。移し先は `core/`(業務の処理�
 
 `tests/golden/` に置く。Python を取り除いたあとも見本(JSON)は残し、Rust の試験が読む。
 
-| 見本 | 中身 | 作り方 |
+| 見本 | 中身 | 比べる試験 |
 |---|---|---|
-| `vba_cases.json` | VBA のコードから手で書いた一覧の正解(前からある) | そのまま |
-| `api_cases.json` | 決めた並びのフォルダ(名前・更新日時を固定)に対する要求と応答の本文、そのあとのディスク・設定・出来事の中身 | いまの Python(`App.handle`)で作る(`tests/golden/make_api_golden.py`。段 5 で消す) |
-| `val_cases.json`・`halfwidth_cases.json`・`plan_ids.json` | `Val`・全角→半角・計画番号を Python で計算した表 | 同上 |
+| `vba_cases.json` | VBA のコードから手で書いた一覧の正解(前からある) | `core/tests/golden_pure.rs` |
+| `python_answers.json` の `pure` | `Val`・全角→半角・名前の分け方・並べ替え・日時の形・パスの読み方・計画と計画番号・出来事の決まり(番号・残すもの・経過・シート・CSV の行)を Python で計算したもの | `core/tests/golden_pure.rs`(順番まで同じ) |
+| `python_answers.json` の `api` | 決めた並びのフォルダ(名前・更新日時を固定)に 52 の要求を順に送った応答(状態・型・ヘッダ・本文)と、そのあとのディスク・設定・出来事(手元と共有)・文字のログ・CSV | `core/tests/golden_api.rs` |
 
-変わる値(時刻・番号・作業フォルダの場所・pid)は、比べる前に印(`<AT>` など)に置き換える。置き換え方は Python と Rust で同じにする。
+- 作り方: 移す前の Python(`before-rust` の `App.handle`)で作った。作った道具(`tests/golden/make_api_golden.py`)は段 5 で消した。
+  作り直すときは `before-rust` を取り出して、その版の道具で作る
+- 変わる値(作業フォルダの場所・番号・日時・版・計画番号)は、比べる前に印(`<ROOT>`・`<PLAN>` など)に置き換える
+- ディスクを読む順(OS が決める)に左右される並びは、比べる前に並べ直す。並べ替えの決まりそのもの(VBA と同じ安定な並べ替え)は `pure` で順番まで比べる
 
 ## 5. 決めたこと(理由)
 
@@ -79,6 +82,10 @@ Python は約 5,100 行(試験を除く)。移し先は `core/`(業務の処理�
 | D8 | 端末の名前は Python の `socket.gethostname()` と同じ取り方 | 出来事・ログのファイル名に入る。前の版と同じファイルに続けて書くため |
 | D9 | 版は 3.0.0(Python を使わない版) | |
 | D10 | Linux での開発用の置き場所は Python と同じ(`XDG_STATE_HOME` か `~/.local/state`) | 試験の置き場所を同じに読むため |
+| D11 | 固定ポート(8753)をやめ、`config/app.json` から `server` の欄を外した | 契約 §4(ポート0)。版は 3.0.0 に |
+| D12 | 起動の入口(`Start.vbs`・`start.bat`・`stop.bat`)は exe を呼ぶだけにした。`launcher_check.bat`・`launcher_stop.bat` を足した(`start "" /b /wait`) | 契約 §8。CP932 + CRLF・chcp の前は ASCII のまま |
+| D13 | 窓の試験(`tools/desktop_e2e.py`)と exe の起動試験(`scripts/desktop_smoke.py`)は Rust の試験(`core/tests/e2e_window.rs`・`smoke_exe.rs`)にした | Python を残さないため。中身(確かめる項目)は同じかそれ以上 |
+| D14 | 画面の JS の試験(`tests/js/*.mjs`)は JS のまま残し、Rust の試験から node で動かす(node が無ければ飛ばす) | 画面の JS はそのまま使うので、試験も JS のまま |
 
 ## 6. 前の版からの引き継ぎ
 
@@ -95,6 +102,23 @@ Python は約 5,100 行(試験を除く)。移し先は `core/`(業務の処理�
 | 一覧をコピーして Excel に貼ると列に分かれる | Excel が要る |
 | 共有フォルダ(ログの出力先)に Python 版の端末と Rust 版の端末が混ざって書く | 現場の共有フォルダが要る |
 
-## 8. Python と答えが違ったところ(いまの動きに合わせた)
+## 8. Python と答えが違ったところ
 
-(見本と比べながら書き足す)
+見本(52 の要求・ディスク・設定・出来事・ログ・CSV)とは、置き換える印のほかは**すべて一致**した。
+次は、見本の外で分かった違いと、そのとき決めた扱い。
+
+| # | どこ | Python(前の版) | Rust | 扱い |
+|---|---|---|---|---|
+| P1 | 出来事のファイルが UTF-8 で読めないとき | 読み飛ばさず、ログの画面が予期しないエラー(番号つき)になる | 同じにした(`event_store.rs` の `read_lines`) | **Python の側の誤りと思う**(1つの壊れたファイルでログの画面全体が開けない)。いまの動きに合わせて記録だけする |
+| P2 | 出来事の行の区切り | `str.splitlines()`(`\r`・U+2028 などでも分かれる) | 同じにした | 同じ |
+| P3 | 予期しないエラーの「場所」「原因」の欄 | Python のファイル名・行と例外の文 | Rust のファイル名・行と panic の文 | 中身は書いた言語のもの。欄・番号・画面の出し方は同じ |
+| P4 | 停止で「処理中なので止めない」の終了コード | 2 | 3 | D3(契約 §6) |
+| P5 | ブラウザ版のポート | 8753(使えなければ断る) | 毎回空いているもの(ポート0) | D11。画面は `localStorage` を使っていないので、消える値は無い |
+| P6 | 出来事・ログに残る版 | 2.0.0 | 3.0.0 | D9 |
+
+## 9. Windows の Actions
+
+`desktop-windows`(push のたび): core の試験 → exe を作る → 配る形に並べる(Python のファイルが無いことも見る)→
+標準出力の確認(`contract/stdout_probe.ps1`)→ **連携契約 v1 の確認**(`contract/contract_check.ps1 -AppId nlm.file-list-tool -Strict`)→
+**exe の起動試験**(PATH から Python を外して起動・**前の版のデータの引き継ぎ**・待ち受けない・すみ分け・`--status` / `--stop`・処理中は 3・
+前の版が動いていれば起動しない)→ **窓の操作**(tauri-driver + msedgedriver)。成果物 `FileListTool-windows` に配る形が入る。

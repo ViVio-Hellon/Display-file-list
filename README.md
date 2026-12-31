@@ -1,8 +1,10 @@
-# ファイル名一覧取得(Web 版・デスクトップ版)— VER2.0.0
+# ファイル名一覧取得(デスクトップ版・ブラウザ版)— VER3.0.0
 
 Excel VBA「ファイル名一覧取得」を、専用の窓(デスクトップ版)またはブラウザで使えるようにしたものです。
-**Python の標準ライブラリだけ**で動きます(Flask などの追加は要りません)。
-デスクトップ版(VER2.0.0)は**ポートを使いません**。作りは [`docs/デスクトップ版.md`](docs/デスクトップ版.md)。
+**exe が1つ(`ファイル名一覧取得.exe`)だけで動きます。ラインPC に Python も追加の部品も要りません**(VER3.0.0 で Rust に移しました。
+移し方と Python との答え合わせは [`docs/Rust移行台帳.md`](docs/Rust移行台帳.md))。
+デスクトップ版は**ポートを使いません**。作りは [`docs/デスクトップ版.md`](docs/デスクトップ版.md)。
+起動・通知・状態・停止は [連携契約 v1](docs/連携契約_v1.md)(アプリID `nlm.file-list-tool`)に合わせています。
 
 指定したフォルダにある文書のファイル名を
 **文書番号 / 名称 / 更新日時 / 拡張子** の一覧にします。
@@ -11,7 +13,9 @@ Excel VBA「ファイル名一覧取得」を、専用の窓(デスクトップ�
 | 文書 | 中身 |
 |---|---|
 | [`docs/移植計画_ファイル名一覧取得.md`](docs/移植計画_ファイル名一覧取得.md) | VBA の解析・決まったこと・不明点・DB/運用の確認 |
-| [`docs/デスクトップ版.md`](docs/デスクトップ版.md) | デスクトップ版(Rust/Tauri の窓 + Python)の作り・ブラウザ版とのすみ分け・作り方 |
+| [`docs/デスクトップ版.md`](docs/デスクトップ版.md) | exe の作り(Rust/Tauri の窓・ブラウザ版)・すみ分け・作り方 |
+| [`docs/Rust移行台帳.md`](docs/Rust移行台帳.md) | Rust への移行: 機能・データ・外とのつながり・決めたこと・Python との違い・実機待ち |
+| [`docs/連携契約_v1.md`](docs/連携契約_v1.md) | ランチャーとの約束(写し。原本は python-business-tools-launcher) |
 | [`docs/変更履歴.md`](docs/変更履歴.md) | 版ごとの変更 |
 | [`vba/export/`](vba/export) | 移植元の VBA。ブックから書き出したもの(UF.frm / UF.frx / 記録.bas / 全角文字を半角文字に.bas、CP932 のまま) |
 | [`vba/原本_ファイル名一覧取得.txt`](vba/原本_ファイル名一覧取得.txt) | 最初に貼り付けてもらった VBA(export と同じ。`ListFilesInFolder` だけ export に無い) |
@@ -22,9 +26,10 @@ Excel VBA「ファイル名一覧取得」を、専用の窓(デスクトップ�
 | ファイル | 使うとき |
 |---|---|
 | **`ファイル名一覧取得.exe`** | **ふだんはこれ(デスクトップ版)。** 専用の窓が開きます。ポートを使いません。窓の × で終わります |
-| `Start.vbs` | ブラウザ版(予備)。ダブルクリックすると、ブラウザに画面が出ます |
+| `Start.vbs` | ブラウザ版(予備)。ダブルクリックすると、ブラウザに画面が出ます(exe を `--browser` で起こす。ポートは毎回空いているものを使う) |
 | `start.bat` | ブラウザ版が起動しないとき。コンソールに理由が出ます(`start.bat --check` は確認だけ) |
-| `stop.bat` | 止めるとき(**デスクトップ版の窓も閉じます**。リネームの途中なら閉じません)。画面の「終了」でも止まります。画面を閉じても約8秒で止まります。**止まったのを確かめてから**「終了しました」と言い、止まらなければ番号(PID)を出します。PC の再起動などで残った起動の記録は片付けます(VER1.7.1)。ほかの部品が欠けたフォルダでも動きます |
+| `stop.bat` | 止めるとき(**デスクトップ版の窓も閉じます**。リネームの途中なら閉じずに理由を出し、終了コード 3)。強制は `stop.bat --force`。画面の「終了」でも止まります。ブラウザ版は画面を閉じても約8秒で止まります。**止まったのを確かめてから**「終了しました」と言います |
+| `launcher_check.bat` / `launcher_stop.bat` | ランチャー用の入口(連携契約 v1 §8)。人が使うことはありません |
 
 1. 「1 ファイル名取得」にフォルダのパスを貼り付けて「ファイル名取得」(Enter でも可)。
    **「一覧にするもの」で「フォルダ」を選ぶと、そのフォルダの直下にあるフォルダの一覧**になります(VER1.7.0。
@@ -82,11 +87,11 @@ Excel VBA「ファイル名一覧取得」を、専用の窓(デスクトップ�
 | UserForm `UF` / `UFOP` | 画面 `/`(結果は左・操作は右) |
 | `OBA`〜`OBHIRU`(A / B / C / D / 昼)+ `ThisWorkbook.Path` | フォルダのパスを打つ(VER1.2.0。班のボタンと基準フォルダはなくした) |
 | T2(初期値 `ThisWorkbook.Path`) | フォルダのパスを打つ。最後に使えたパスが入っている |
-| `Get_FileName` + シート「一覧」 | `app/services/file_list_service.py` + `GET /api/filelist`(`target=folders` でフォルダの一覧。VER1.7.0) |
-| `Val` | `app/services/vba_compat.py` |
+| `Get_FileName` + シート「一覧」 | `core/src/file_list.rs` + `GET /api/filelist`(`target=folders` でフォルダの一覧。VER1.7.0) |
+| `Val` | `core/src/vba.rs` |
 | `PDFCREATE`(CommandButton2・T1) | **移植していない**(VER1.4.0)。ブックに置いた任意のシートの印刷範囲を PDF にする機能で、このツールにはシートが無いため。ファイル名一覧の PDF は要らない(2026-10-16) |
-| `ExecuteRenameBasicErrorHandling` ほか | `app/services/rename_service.py` + `POST /api/rename/preview` → `/run` |
-| `ConvertZenkakuToHankaku` | `app/services/halfwidth.py`(VBA ソースの表と同じことを試験で確かめる) |
+| `ExecuteRenameBasicErrorHandling` ほか | `core/src/rename.rs` + `POST /api/rename/preview` → `/run` |
+| `ConvertZenkakuToHankaku` | `core/src/halfwidth.rs`(VBA ソースの表と同じことを試験で確かめる) |
 | `Debug.Print` | 画面の結果 + `app.log` |
 | `MsgBox "指定のフォルダは存在しません。"` | 画面に同じ文言 |
 
@@ -116,31 +121,30 @@ Excel VBA「ファイル名一覧取得」を、専用の窓(デスクトップ�
 1. Excel 版で班を選んで「ファイル名取得」
 2. `vba/照合用_一覧をCSVで書き出す.bas` を VBE で取り込み、`ExportListToCsv` を実行
    → ブックの場所に `一覧_照合用.csv`
-3. 同じ PC で `python scripts\compare_with_vba.py --csv "…\一覧_照合用.csv" --folder "…\A班"`
+3. 同じ PC で `ファイル名一覧取得.exe --compare-vba --csv "…\一覧_照合用.csv" --folder "…\A班"`(コマンドプロンプトから)
 
-Python 側を**直す前の VBA と同じ動き**にして行ごとに比べ、違いがあれば行・項目・手がかりを出します。
+exe の側を**直す前の VBA と同じ動き**にして行ごとに比べ、違いがあれば行・項目・手がかりを出します。
 直したところ(Q2)で変わるファイルは「意図した違い」として別に出します。
 
 ## 作り
 
 ```
-ファイル名一覧取得.exe(Rust/Tauri の窓。src-tauri/)─標準入出力─▶ bridge.py ─▶ App.handle(ポートなし)
-Start.vbs ─▶ start_app.py ─▶ launch_guard.py(多重起動)─▶ server.py(127.0.0.1 で待ち受け)
-start.bat ─▶ 同じ道(コンソール表示)                         ├─ /loading 待機画面
-stop.bat  ─▶ process_manager.py ─▶ /api/shutdown → 応答が無い・頼んでも残るなら PID(照合してから・子ごと)
-            (標準ライブラリだけ。app\ や config\ が欠けていても動く)
-app/
-  application.py   守り(トークン・Host・同一オリジン)・書き込みの直列化・出来事の記録(番号)
-  core/event_rules.py  ログの決まり(番号・残すもの・経過・なぜなぜシート・CSV の行)。純粋
-  core/event_log.py    ログを書く(裏のスレッド・書けなければ手元へ)・読む・古いものを消す
-  core/logging_setup.py 文字のログ(launcher はこの端末、server / app は出力先)
-  web.py           要求・応答・経路表(標準ライブラリだけ)
-  routes/          URL ごとの受付
-  services/        業務ロジック(一覧・Val・半角化・リネーム・パスの読み方)
-  repositories/    最後に使えたパスの覚え書き
-  models/          一覧のデータの形
-  templates/ static/  画面(判断はすべてサーバ。JS は表に写すだけ。コピーと印刷も表示中の一覧を写すだけ)
-config/app.json   アプリID・表示名・版・ポート(ここだけが出どころ)
+ファイル名一覧取得.exe(1つ。Rust)
+  ├─ そのまま           デスクトップ版: Tauri の窓 ──app://localhost/…──▶ core の振り分け(ポートなし)
+  ├─ --browser          ブラウザ版: 127.0.0.1 のポート0(空いているもの)で待ち受けてブラウザで開く
+  ├─ --status / --stop  連携契約 v1 の状態・停止(処理中は止めない。--force で強制)
+  ├─ --launcher-protocol 1   ランチャー管理下(標準出力に ready / error を1行ずつ)
+  └─ --check / --version / --compare-vba
+Start.vbs ─▶ exe --browser      start.bat ─▶ exe --browser --console      stop.bat ─▶ exe --stop
+core/(flt-core。業務の処理はすべてここ)
+  router.rs        守り(トークン・Host・同一オリジン)・書き込みの直列化・出来事の記録(番号)・URL ごとの受付
+  file_list.rs vba.rs halfwidth.rs rename.rs folder_input.rs   一覧・Val・半角化・リネーム・パスの読み方
+  events.rs event_store.rs logging.rs   ログの決まり・ログを書く/読む・文字のログ
+  settings.rs      最後に使えたパス・ログの出力先(%LOCALAPPDATA%\FileListTool\cache\settings.json)
+  control.rs instance.rs legacy.rs web.rs   起動・状態・停止・同時に動かさない・前の版(Python)の検出・ブラウザ版
+src-tauri/        窓(Tauri)と exe の入口
+web/              画面(HTML・CSS・JS。exe に埋め込む。判断はすべて core。JS は表に写すだけ)
+config/app.json   アプリID・表示名・版(exe に埋め込む)
 ```
 
 DB は使いません。一覧は押すたびにフォルダから作るので、古いデータが残ることも、
@@ -150,7 +154,14 @@ DB は使いません。一覧は押すたびにフォルダから作るので�
 ## 試験
 
 ```bash
-python -m unittest discover -s tests -t . -v
+cargo test -p flt-core -- --test-threads=1      # 業務の処理(Python の見本と同じ答え・VBA との突き合わせ・入口のファイル)
+cargo test -p filelist-tool-desktop             # exe の小さな試験
+# 作った exe を本当に起動する(Linux は xvfb-run -a を前に付ける)
+FLT_SMOKE_EXE=target/release/FileListTool cargo test -p flt-core --test smoke_exe -- --nocapture
+FLT_E2E_EXE=target/release/FileListTool cargo test -p flt-core --test e2e_window -- --nocapture   # tauri-driver が要る
 ```
 
-Python 3.8 と 3.13 で通ることを確かめています。`tests/test_vba_export.py` は `vba/export/` の VBA を読んで、VBA が読んでいた班のフォルダ名・並べ替えの行数・文言・フォームの表記が Python 側と食い違っていないかを見ます。
+見本 [`tests/golden/python_answers.json`](tests/golden/python_answers.json) は、移す前の Python(ブランチ `before-rust`)の答え
+(応答の本文・ディスク・設定・出来事・CSV)を固めたものです。`core/tests/golden_*.rs` が Rust の答えと比べます。
+`behavior.rs` は `vba/export/` の VBA を読んで、班のフォルダ名・並べ替えの行数・文言・全角→半角の表・フォームの表記が食い違っていないかを見ます。
+Windows の確かめ(契約の確認・Python の無い状態での起動・前の版のデータの引き継ぎ・窓の操作)は GitHub Actions の `desktop-windows` が流します。

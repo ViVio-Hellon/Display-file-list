@@ -102,6 +102,16 @@ fn event_store_and_capture() {
     let ids: Vec<String> = event_store::load(d, d).iter().map(|r| events::s(r, "id")).collect();
     assert!(ids.contains(&"O2".to_string()) && !ids.contains(&"O3".to_string()));
 
+    // 前の版と同じ読み方: 行の区切りは str.splitlines()(\r・U+2028 でも分かれる)
+    std::fs::write(dir.join("出来事_2026-10-16_Y.jsonl"), "{\"id\": \"O4\"}\r{\"id\": \"O5\"}\u{2028}{\"id\": \"O6\"}\r\n").unwrap();
+    let ids: Vec<String> = event_store::load(d, d).iter().map(|r| events::s(r, "id")).collect();
+    assert!(["O4", "O5", "O6"].iter().all(|i| ids.contains(&i.to_string())), "{ids:?}");
+    // UTF-8 で読めないファイルがあると、前の版と同じく予期しないエラー(番号つき)になる
+    std::fs::write(dir.join("出来事_2026-10-17_Z.jsonl"), b"\x82\xa0\n").unwrap();
+    let d17 = NaiveDate::from_ymd_opt(2026, 10, 17).unwrap();
+    assert!(std::panic::catch_unwind(|| event_store::load(d17, d17)).is_err());
+    std::fs::remove_file(dir.join("出来事_2026-10-17_Z.jsonl")).unwrap();
+
     // なぜなぜは端末をまたいで新しいものが勝つ
     std::fs::write(dir.join("なぜなぜ_A.jsonl"), "{\"id\": \"E1\", \"at\": \"2026-10-16T09:00:00\", \"status\": \"doing\"}\n").unwrap();
     std::fs::write(dir.join("なぜなぜ_B.jsonl"), "{\"id\": \"E1\", \"at\": \"2026-10-16T10:00:00\", \"status\": \"done\"}\n").unwrap();
@@ -333,4 +343,16 @@ fn js_modules_with_node() {
     assert!(p["stale"].as_str().unwrap().contains("ファイル名を直しました"));
     assert!(p["empty"].as_str().unwrap().contains("印刷する一覧がありません"));
     assert!(p["folders"].as_str().unwrap().contains("<h1>A班 のフォルダ一覧</h1>"));
+}
+
+/// 版は config/app.json・tauri.conf.json・Cargo.toml(2つ)で同じ
+#[test]
+fn versions_agree() {
+    let v = flt_core::app_config::VERSION;
+    let conf: Value = serde_json::from_str(&std::fs::read_to_string(root().join("src-tauri/tauri.conf.json")).unwrap()).unwrap();
+    assert_eq!(conf["version"], v);
+    for toml in ["src-tauri/Cargo.toml", "core/Cargo.toml"] {
+        let text = std::fs::read_to_string(root().join(toml)).unwrap();
+        assert!(text.contains(&format!("version = \"{v}\"")), "{toml}");
+    }
 }

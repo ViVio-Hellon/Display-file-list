@@ -1,6 +1,6 @@
 *.vbs -text
 *.bat -text
-*.py text eol=lf
+*.ps1 -text
 *.bas -text
 *.frm -text
 *.frx binary

@@ -282,12 +282,26 @@ pub fn files_between(start: NaiveDate, end: NaiveDate) -> Vec<PathBuf> {
     out
 }
 
+/// Python の str.splitlines() と同じ区切り
+fn py_splitlines(text: &str) -> impl Iterator<Item = &str> {
+    let mut parts: Vec<&str> = text.split(|c| matches!(c, '\n' | '\r' | '\x0b' | '\x0c' | '\x1c' | '\x1d' | '\x1e' | '\u{85}' | '\u{2028}' | '\u{2029}')).collect();
+    if parts.last() == Some(&"") {
+        parts.pop();
+    }
+    parts.into_iter()
+}
+
 fn read_lines(paths: &[PathBuf]) -> Vec<Value> {
     let mut out = Vec::new();
     for path in paths {
         let Ok(bytes) = std::fs::read(path) else { continue };
-        let Ok(text) = String::from_utf8(bytes) else { continue };
-        for line in text.lines() {
+        // 前の版と同じ: UTF-8 で読めないファイルは読み飛ばさずに、予期しないエラーにする(台帳 8)
+        let text = match String::from_utf8(bytes) {
+            Ok(t) => t,
+            Err(e) => panic!("'utf-8' codec can't decode {}: {e}", path.display()),
+        };
+        // 前の版は文字で読み(改行の \r\n・\r は \n に)、str.splitlines() で分けていた
+        for line in py_splitlines(&text.replace("\r\n", "\n").replace('\r', "\n")) {
             let line = pyjson::strip(line);
             if line.is_empty() {
                 continue;
