@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
-
-# 配布用のフォルダ・取ってきた exe(scripts/make_dist.py)
+/target
+/src-tauri/gen
+# 配布用のフォルダ・取ってきた exe
 /dist/
 /FileListTool.exe

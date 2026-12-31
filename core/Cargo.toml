@@ -1,0 +1,33 @@
+# ファイル名一覧取得の中身(業務の処理・ログ・画面の振り分け・連携契約)。窓(Tauri)には依存しない。
+# デスクトップ版(src-tauri)とブラウザ版(--browser、Axum)の両方がこれを使う。
+[package]
+name = "flt-core"
+version = "3.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "flt_core"
+path = "src/lib.rs"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+getrandom = "0.2"
+sha2 = "0.10"
+caseless = "0.2"
+gethostname = "0.5"
+rust-embed = "8"
+mime_guess = "2"
+axum = { version = "0.7", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "sync"] }
+webbrowser = "1"
+percent-encoding = "2"
+regex = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+encoding_rs = "0.8"
+tempfile = "3"

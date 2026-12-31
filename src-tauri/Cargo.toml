@@ -1,9 +1,12 @@
-# ファイル名一覧取得 デスクトップ版の外枠(Rust/Tauri)。業務の処理は Python(`bridge.py`)が持つ。
-# ここが持つのは: 窓・Python の起動と見張り・2つ目の起動の防止・終了・静的ファイルを返す。
-# python-web-tools / coil-packing-tools の作りを移した。詳しくは docs/デスクトップ版.md
+# ファイル名一覧取得の exe(1つ)。業務の処理は `../core`(flt-core)が持つ。Python は使わない。
+#   FileListTool.exe                デスクトップ版(窓・ポートなし)
+#   FileListTool.exe --browser      ブラウザ版(127.0.0.1 のポート0。Start.vbs / start.bat から)
+#   FileListTool.exe --status / --stop / --launcher-protocol 1   連携契約 v1
+#   FileListTool.exe --check        環境の確認   --compare-vba   VBA の一覧と突き合わせる
+# 配るときの名前は「ファイル名一覧取得.exe」。詳しくは docs/デスクトップ版.md
 [package]
 name = "filelist-tool-desktop"
-version = "2.0.0"
+version = "3.0.0"
 edition = "2021"
 publish = false
 
@@ -22,11 +25,6 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-
-[profile.release]
-opt-level = "s"
-lto = true
-codegen-units = 1
-strip = true
+flt-core = { path = "../core" }
+webbrowser = "1"

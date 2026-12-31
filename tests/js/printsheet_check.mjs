@@ -1,5 +1,5 @@
 // 一覧の印刷の紙面。python -m unittest から node で動かす(tests/test_print_sheet.py)
-import { buildPrintHtml } from "../../app/static/js/printsheet.js";
+import { buildPrintHtml } from "../../web/static/js/printsheet.js";
 
 const list = {
   folder: "C:\\現場\\A班", title: "A班", fetched_at: "2026/10/16 9:12", count: 3, sorted_rows: 3,

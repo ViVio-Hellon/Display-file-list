@@ -1,5 +1,5 @@
 // 一覧のコピーの中身。python -m unittest から node で動かす(tests/test_copy_table.py)
-import { buildTsv, buildHtml, HEADER } from "../../app/static/js/copytable.js";
+import { buildTsv, buildHtml, HEADER } from "../../web/static/js/copytable.js";
 
 const rows = [
   { doc_no: "6-1", title: "梱包手順書", modified: "2026/10/15 14:56", ext: "xlsx" },
