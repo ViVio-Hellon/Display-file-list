@@ -22,38 +22,49 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: 業務の処理の試験(core)
-        run: cargo test -p flt-core -- --test-threads=1
+        run: cargo test -p flt-core --no-fail-fast -- --test-threads=1
+      # ここから先は、前の段が落ちても流す(1回でできるだけ多くを確かめる)。exe を使う段は exe ができたときだけ
       - name: exe の試験
+        if: success() || failure()
         run: cargo test -p filelist-tool-desktop
       - name: exe を作る
+        id: build
+        if: success() || failure()
         run: cargo build --release -p filelist-tool-desktop
       # run: の中は英数字だけ(Actions の一時スクリプトは BOM が無く、日本語が化ける)
       - name: 配る形に並べる
+        if: (success() || failure()) && steps.build.outcome == 'success'
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/make_dist.ps1 -Exe target/release/FileListTool.exe -Out dist
       - name: 標準出力がパイプと bat で取れる(契約 2・8)
+        if: (success() || failure()) && steps.build.outcome == 'success'
         shell: powershell
         env:
           FILELIST_QUIET: "1"
         run: powershell -NoProfile -ExecutionPolicy Bypass -File contract/stdout_probe.ps1 -Dir dist
       - name: 連携契約 v1 の確認(デスクトップ版・ブラウザ版、-Strict)
+        if: (success() || failure()) && steps.build.outcome == 'success'
         shell: powershell
         env:
           FILELIST_QUIET: "1"
         run: powershell -NoProfile -ExecutionPolicy Bypass -File contract/contract_check.ps1 -Exe dist/FileListTool.exe -AppId nlm.file-list-tool -Strict
       - name: exe を起動して確かめる(Python なし・前の版のデータの引き継ぎ)
+        if: (success() || failure()) && steps.build.outcome == 'success'
         env:
           FLT_SMOKE_EXE: dist/FileListTool.exe
         run: cargo test -p flt-core --test smoke_exe -- --nocapture
       - name: tauri-driver を入れる
+        if: (success() || failure()) && steps.build.outcome == 'success'
         run: cargo install tauri-driver --locked
       - name: 窓の中を操作する
+        if: (success() || failure()) && steps.build.outcome == 'success'
         shell: pwsh
         run: |
           $env:FLT_E2E_EXE = "dist/FileListTool.exe"
           $env:FLT_E2E_NATIVE_DRIVER = Join-Path $env:EDGEWEBDRIVER "msedgedriver.exe"
           cargo test -p flt-core --test e2e_window -- --nocapture
       - uses: actions/upload-artifact@v4
+        if: (success() || failure()) && steps.build.outcome == 'success'
         with:
           name: FileListTool-windows
           path: dist/

@@ -24,6 +24,7 @@ use serde_json::{json, Value};
 
 const WD_PORT: u16 = 4444;
 const ELEMENT: &str = "element-6066-11e4-a52e-4f735466cecf";
+#[cfg_attr(not(windows), allow(dead_code))]
 const TITLE: &str = "ファイル名一覧取得";
 
 /// 一時フォルダの本当の場所。Windows は `\\?\` の付かない形のまま使う(利用者が打つパスと同じ形)

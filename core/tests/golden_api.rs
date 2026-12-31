@@ -26,6 +26,8 @@ struct Roots {
     work: String,
     local: String,
     tmp: String,
+    /// 端末の名前(見本を作った機械と、試験を流す機械で違う)
+    term: String,
 }
 
 /// フォルダの更新日時を変えるために開く(Windows はフォルダを開くのに FILE_FLAG_BACKUP_SEMANTICS が要る)
@@ -64,6 +66,22 @@ fn norm_text(s: &str, roots: &Roots, version: &str) -> String {
     // 見本は Linux の Python で作った(区切りは /)。Windows は区切りが \\ なので、両方を / にそろえて比べる
     if cfg!(windows) {
         t = t.replace('\\', "/");
+    }
+    // 端末の名前: 欄そのもの・CSV の欄・ファイル名の中
+    if !roots.term.is_empty() {
+        let safe = event_store::safe_name(&roots.term);
+        if t == roots.term {
+            t = "<TERM>".into();
+        }
+        for (from, to) in [(format!(",{},", roots.term), ",<TERM>,"), (format!("_{safe}."), "_<TERM>.")] {
+            t = t.replace(&from, to);
+        }
+    }
+    // OS が返す理由の文(Linux と Windows で違う)
+    if cfg!(windows) {
+        static OS: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+        let re = OS.get_or_init(|| Regex::new(r"このフォルダに書けません\([^)]*\)").unwrap());
+        t = re.replace_all(&t, "このフォルダに書けません(<OS>)").into_owned();
     }
     let rules: [(&str, &str); 8] = [
         (r"plan_id=[0-9a-f]{16}", "plan_id=<PLAN>"),
@@ -158,13 +176,19 @@ fn api_matches_python() {
         work: g["roots"]["work"].as_str().unwrap().into(),
         local: g["roots"]["local"].as_str().unwrap().into(),
         tmp: g["roots"]["tmp"].as_str().unwrap().into(),
+        term: g["terminal"].as_str().unwrap().into(),
     };
     let tmp = tempfile::tempdir().unwrap();
     let tmp_path = real(tmp.path());
     let (base, local) = (tmp_path.join("work"), tmp_path.join("local"));
     build_tree(&base, g["tree"].as_object().unwrap(), g["mtime"].as_f64().unwrap());
     std::env::set_var("FILELIST_TOOL_LOCAL_DIR", &local);
-    let me = Roots { work: base.display().to_string(), local: local.display().to_string(), tmp: tmp_path.display().to_string() };
+    let me = Roots {
+        work: base.display().to_string(),
+        local: local.display().to_string(),
+        tmp: tmp_path.display().to_string(),
+        term: flt_core::app_config::terminal_name(),
+    };
     router::init("TK", Transport::Http(8753));
     flt_core::launch::startup("試験", false);
 
