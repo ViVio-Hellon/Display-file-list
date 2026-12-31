@@ -26,6 +26,11 @@ const WD_PORT: u16 = 4444;
 const ELEMENT: &str = "element-6066-11e4-a52e-4f735466cecf";
 const TITLE: &str = "ファイル名一覧取得";
 
+/// 一時フォルダの本当の場所。Windows は `\\?\` の付かない形のまま使う(利用者が打つパスと同じ形)
+fn real(p: &Path) -> PathBuf {
+    if cfg!(windows) { p.to_path_buf() } else { p.canonicalize().unwrap() }
+}
+
 struct Kill(Child);
 impl Drop for Kill {
     fn drop(&mut self) {
@@ -38,7 +43,7 @@ fn exe() -> Option<PathBuf> {
     let p = std::env::var("FLT_E2E_EXE").ok().filter(|s| !s.trim().is_empty())?;
     let p = PathBuf::from(p);
     let p = if p.is_absolute() { p } else { Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(p) };
-    Some(p.canonicalize().unwrap_or(p))
+    Some(if cfg!(windows) { p } else { p.canonicalize().unwrap_or(p) })
 }
 
 /// WebDriver へ1件(ポートは試験の道具だけが使う)。tauri-driver が繋ぎ直しで落とした1件は送り直す
@@ -243,7 +248,7 @@ fn window_e2e() {
         return;
     };
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().canonicalize().unwrap();
+    let root = real(tmp.path());
     let local = root.join("local");
     let files = root.join("現場").join("A班");
     let fix = root.join("現場").join("直す");

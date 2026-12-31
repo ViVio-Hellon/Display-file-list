@@ -24,6 +24,11 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+/// 一時フォルダの本当の場所。Windows は `\\?\` の付かない形のまま使う(利用者が打つパスと同じ形)
+fn real(p: &Path) -> PathBuf {
+    if cfg!(windows) { p.to_path_buf() } else { p.canonicalize().unwrap() }
+}
+
 struct Kill(Child);
 impl Drop for Kill {
     fn drop(&mut self) {
@@ -36,7 +41,7 @@ fn exe() -> Option<PathBuf> {
     let p = std::env::var("FLT_SMOKE_EXE").ok().filter(|s| !s.trim().is_empty())?;
     let p = PathBuf::from(p);
     let p = if p.is_absolute() { p } else { Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(p) };
-    Some(p.canonicalize().unwrap_or(p))
+    Some(if cfg!(windows) { p } else { p.canonicalize().unwrap_or(p) })
 }
 
 /// PATH から Python を外したもの
@@ -237,7 +242,7 @@ fn exe_smoke() {
     };
     assert!(exe.is_file(), "exe がありません: {}", exe.display());
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().canonicalize().unwrap();
+    let root = real(tmp.path());
     std::fs::create_dir_all(root.join("lock")).unwrap();
     // 試験のこの側も同じ置き場所を見る(--status などの答えを読むため)
     std::env::set_var("FILELIST_TOOL_LOCAL_DIR", root.join("local"));

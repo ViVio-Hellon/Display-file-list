@@ -12,6 +12,11 @@ use flt_core::{control, event_store};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 
+/// 一時フォルダの本当の場所。Windows は `\\?\` の付かない形のまま使う(利用者が打つパスと同じ形)
+fn real(p: &Path) -> PathBuf {
+    if cfg!(windows) { p.to_path_buf() } else { p.canonicalize().unwrap() }
+}
+
 fn golden() -> Value {
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/golden/python_answers.json")).unwrap();
     serde_json::from_str::<Value>(&text).unwrap()["api"].clone()
@@ -21,6 +26,19 @@ struct Roots {
     work: String,
     local: String,
     tmp: String,
+}
+
+/// フォルダの更新日時を変えるために開く(Windows はフォルダを開くのに FILE_FLAG_BACKUP_SEMANTICS が要る)
+fn open_dir(path: &Path) -> std::fs::File {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new().write(true).custom_flags(0x0200_0000).open(path).unwrap()
+    }
+    #[cfg(not(windows))]
+    {
+        std::fs::File::open(path).unwrap()
+    }
 }
 
 fn build_tree(base: &Path, tree: &Map<String, Value>, mtime: f64) {
@@ -36,13 +54,17 @@ fn build_tree(base: &Path, tree: &Map<String, Value>, mtime: f64) {
     }
     for key in tree.keys() {
         let folder = base.join(key.trim_end_matches('/'));
-        std::fs::File::open(&folder).unwrap().set_modified(t).unwrap();
+        open_dir(&folder).set_modified(t).unwrap();
     }
 }
 
 /// 比べる前の置き換え(文字)
 fn norm_text(s: &str, roots: &Roots, version: &str) -> String {
     let mut t = s.replace(&roots.work, "<WORK>").replace(&roots.local, "<LOCAL>").replace(&roots.tmp, "<TMP>");
+    // 見本は Linux の Python で作った(区切りは /)。Windows は区切りが \\ なので、両方を / にそろえて比べる
+    if cfg!(windows) {
+        t = t.replace('\\', "/");
+    }
     let rules: [(&str, &str); 8] = [
         (r"plan_id=[0-9a-f]{16}", "plan_id=<PLAN>"),
         (r"[EWRCOIX]\d{4}-\d{4}-[0-9A-Z]{3}", "<ID>"),
@@ -138,7 +160,7 @@ fn api_matches_python() {
         tmp: g["roots"]["tmp"].as_str().unwrap().into(),
     };
     let tmp = tempfile::tempdir().unwrap();
-    let tmp_path = tmp.path().canonicalize().unwrap();
+    let tmp_path = real(tmp.path());
     let (base, local) = (tmp_path.join("work"), tmp_path.join("local"));
     build_tree(&base, g["tree"].as_object().unwrap(), g["mtime"].as_f64().unwrap());
     std::env::set_var("FILELIST_TOOL_LOCAL_DIR", &local);
