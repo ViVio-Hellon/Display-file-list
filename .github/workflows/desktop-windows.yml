@@ -56,6 +56,14 @@ jobs:
       - name: tauri-driver を入れる
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: cargo install tauri-driver --locked
+      # 窓の試験の手がかり: WebView2 と msedgedriver の版(合っていないと窓の試験が始まらない)
+      - name: WebView2 と msedgedriver の版
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        shell: pwsh
+        run: |
+          $keys = @('HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}')
+          foreach ($k in $keys) { if (Test-Path $k) { Write-Host "WebView2: $((Get-ItemProperty $k).pv)" } }
+          & (Join-Path $env:EDGEWEBDRIVER "msedgedriver.exe") --version
       - name: 窓の中を操作する
         if: (success() || failure()) && steps.build.outcome == 'success'
         shell: pwsh

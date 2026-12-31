@@ -116,7 +116,9 @@ impl Window {
     fn open(exe: &Path) -> Window {
         let caps = json!({"capabilities": {"alwaysMatch": {"tauri:options": {"application": exe.display().to_string()}}}});
         let v = wd("POST", "/session", Some(&caps));
-        Window { sid: v["sessionId"].as_str().unwrap_or_default().to_string() }
+        let sid = v["sessionId"].as_str().unwrap_or_default().to_string();
+        assert!(!sid.is_empty(), "窓の試験を始められません(WebDriver の答え): {v}");
+        Window { sid }
     }
     fn s(&self, p: &str) -> String {
         format!("/session/{}{p}", self.sid)

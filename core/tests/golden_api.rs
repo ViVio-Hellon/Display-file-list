@@ -295,9 +295,11 @@ fn api_matches_python() {
         failures.push(format!("[設定] Rust {settings} / Python {}", g["settings"]));
     }
     for (label, mine, theirs) in [("この端末の logs", files_of(&local.join("logs")), &g["local_files"]), ("共有の出力先", files_of(&tmp_path.join("shared_logs")), &g["shared_files"])] {
-        let a = norm(&Value::Object(mine.clone()), &me, flt_core::app_config::VERSION);
-        let b = norm(theirs, &py, "2.0.0");
-        let keys = |v: &Value| -> Vec<String> { v.as_object().unwrap().keys().map(|k| norm_text(k, &me, "")).collect() };
+        // ファイル名(鍵)にも端末の名前が入るので、それぞれの機械の名前で置き換える(前は両方を Rust 側の名前で置き換えていた)
+        let rekey = |v: Value, r: &Roots| -> Value { Value::Object(v.as_object().unwrap().iter().map(|(k, x)| (norm_text(k, r, ""), x.clone())).collect()) };
+        let a = rekey(norm(&Value::Object(mine.clone()), &me, flt_core::app_config::VERSION), &me);
+        let b = rekey(norm(theirs, &py, "2.0.0"), &py);
+        let keys = |v: &Value| -> Vec<String> { v.as_object().unwrap().keys().cloned().collect() };
         if keys(&a) != keys(&b) {
             failures.push(format!("[{label} のファイル] Rust {:?} / Python {:?}", keys(&a), keys(&b)));
             continue;
