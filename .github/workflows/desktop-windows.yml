@@ -56,20 +56,24 @@ jobs:
       - name: tauri-driver を入れる
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: cargo install tauri-driver --locked
-      # 窓の試験の手がかり: WebView2 と msedgedriver の版(合っていないと窓の試験が始まらない)
-      - name: WebView2 と msedgedriver の版
+      # msedgedriver は WebView2 と同じ版でないと窓の試験が始まらない(ランナーの msedgedriver は Edge の版)。
+      # 入っている WebView2 の版を読み、同じ版の msedgedriver を Microsoft の配布元から取る
+      - name: WebView2 と同じ版の msedgedriver
         if: (success() || failure()) && steps.build.outcome == 'success'
         shell: pwsh
         run: |
           $keys = @('HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}')
-          foreach ($k in $keys) { if (Test-Path $k) { Write-Host "WebView2: $((Get-ItemProperty $k).pv)" } }
-          & (Join-Path $env:EDGEWEBDRIVER "msedgedriver.exe") --version
+          $ver = ($keys | Where-Object { Test-Path $_ } | ForEach-Object { (Get-ItemProperty $_).pv } | Select-Object -First 1)
+          Write-Host "WebView2: $ver"
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$ver/edgedriver_win64.zip" -OutFile edgedriver.zip
+          Expand-Archive edgedriver.zip -DestinationPath edgedriver -Force
+          & edgedriver/msedgedriver.exe --version
       - name: 窓の中を操作する
         if: (success() || failure()) && steps.build.outcome == 'success'
         shell: pwsh
         run: |
           $env:FLT_E2E_EXE = "dist/FileListTool.exe"
-          $env:FLT_E2E_NATIVE_DRIVER = Join-Path $env:EDGEWEBDRIVER "msedgedriver.exe"
+          $env:FLT_E2E_NATIVE_DRIVER = (Resolve-Path "edgedriver/msedgedriver.exe").Path
           cargo test -p flt-core --test e2e_window -- --nocapture
       - uses: actions/upload-artifact@v4
         if: (success() || failure()) && steps.build.outcome == 'success'
