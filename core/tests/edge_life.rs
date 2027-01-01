@@ -182,7 +182,7 @@ impl Edge {
     }
 }
 
-const READY: &str = "document.readyState === 'complete' && !document.hidden && document.getElementById('offline').hidden";
+const READY: &str = "document.readyState === 'complete' && !document.hidden && document.getElementById('offline')?.hidden === true";
 
 #[test]
 fn background_return_and_close() {

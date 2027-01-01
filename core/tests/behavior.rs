@@ -355,6 +355,6 @@ fn version_is_decided_in_one_place() {
         assert!(v.get("version").is_none(), "{json}");
     }
     for toml in ["src-tauri/Cargo.toml", "core/Cargo.toml"] {
-        assert!(read(toml).contains("\nversion.workspace = true\n"), "{toml}");
+        assert!(read(toml).lines().any(|l| l == "version.workspace = true"), "{toml}");
     }
 }
