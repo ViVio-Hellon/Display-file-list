@@ -345,14 +345,16 @@ fn js_modules_with_node() {
     assert!(p["folders"].as_str().unwrap().contains("<h1>A班 のフォルダ一覧</h1>"));
 }
 
-/// 版は config/app.json・tauri.conf.json・Cargo.toml(2つ)で同じ
+/// 版は Cargo.toml(ワークスペース)だけで決める。ほかの所に版を書き足していない
 #[test]
-fn versions_agree() {
-    let v = flt_core::app_config::VERSION;
-    let conf: Value = serde_json::from_str(&std::fs::read_to_string(root().join("src-tauri/tauri.conf.json")).unwrap()).unwrap();
-    assert_eq!(conf["version"], v);
+fn version_is_decided_in_one_place() {
+    let read = |f: &str| std::fs::read_to_string(root().join(f)).unwrap();
+    assert!(read("Cargo.toml").contains(&format!("version = \"{}\"", flt_core::app_config::VERSION)));
+    for json in ["config/app.json", "src-tauri/tauri.conf.json"] {
+        let v: Value = serde_json::from_str(&read(json)).unwrap();
+        assert!(v.get("version").is_none(), "{json}");
+    }
     for toml in ["src-tauri/Cargo.toml", "core/Cargo.toml"] {
-        let text = std::fs::read_to_string(root().join(toml)).unwrap();
-        assert!(text.contains(&format!("version = \"{v}\"")), "{toml}");
+        assert!(read(toml).contains("\nversion.workspace = true\n"), "{toml}");
     }
 }

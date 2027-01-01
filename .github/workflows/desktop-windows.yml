@@ -4,7 +4,8 @@
 #   3. 標準出力の確認(contract/stdout_probe.ps1)と、連携契約 v1 の確認(contract/contract_check.ps1 -Strict)
 #   4. exe を本当に起動して確かめる(core/tests/smoke_exe.rs: Python を PATH から外して起動・前の版のデータの引き継ぎ・
 #      デスクトップ版は待ち受けない・2つ目は開かない・ブラウザ版と同時に動かない・--status / --stop・処理中は止めない)
-#   5. 窓の中を操作する(core/tests/e2e_window.rs: tauri-driver + msedgedriver = 現場と同じ WebView2)
+#   5. 本物の Edge で画面を裏に回して休ませる・戻す・閉じる(core/tests/edge_life.rs。連携契約 §10)
+#   6. 窓の中を操作する(core/tests/e2e_window.rs: tauri-driver + msedgedriver = 現場と同じ WebView2)
 # 成果物 FileListTool-windows に配る形(dist)が入る。現場の版の入れ替えは利用者が決める。
 name: desktop-windows
 
@@ -53,6 +54,12 @@ jobs:
         env:
           FLT_SMOKE_EXE: dist/FileListTool.exe
         run: cargo test -p flt-core --test smoke_exe -- --nocapture
+      - name: 本物の Edge で裏・戻す・閉じる(契約 10)
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        timeout-minutes: 15
+        env:
+          FLT_EDGE_LIFE_EXE: dist/FileListTool.exe
+        run: cargo test -p flt-core --test edge_life -- --nocapture
       - name: tauri-driver を入れる
         if: (success() || failure()) && steps.build.outcome == 'success'
         run: cargo install tauri-driver --locked

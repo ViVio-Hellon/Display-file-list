@@ -2,7 +2,7 @@
 # デスクトップ版(src-tauri)とブラウザ版(--browser、Axum)の両方がこれを使う。
 [package]
 name = "flt-core"
-version = "3.0.0"
+version.workspace = true
 edition = "2021"
 publish = false
 
@@ -29,5 +29,7 @@ regex = "1"
 libc = "0.2"
 
 [dev-dependencies]
+# 本物の Edge の試験(edge_life)が DevTools の口につなぐ。TLS は使わない
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 encoding_rs = "0.8"
 tempfile = "3"

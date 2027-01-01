@@ -4,7 +4,7 @@
 //! 動いている exe(デスクトップ版・ブラウザ版のどちらか1つ)
 //!   runtime\state.json         pid・起動時刻・モード・URL・状態(starting / ready / busy)を書く
 //!   runtime\stop_request.json  を 0.3 秒ごとに見る → runtime\stop_reply.json に 0 / 3 を書く
-//!   画面の心拍(/api/alive)・閉じた合図(/api/bye)で、画面があるか・閉じたかを知る(JS は前の版のまま)
+//!   画面の心拍(/api/alive)・閉じた合図(/api/bye)で、画面があるか・閉じたかを知る(画面ごとの番号と「表・裏」つき)
 //!
 //! 別に起こした exe
 //!   --status   state.json と錠と pid(起動時刻つき)で答える
@@ -12,8 +12,11 @@
 //! ```
 //!
 //! - **止めない理由はリネームの途中だけ**(このツールに「保存していない変更」は無い。前の版の `/api/shutdown` の 409 と同じ)
-//! - ブラウザ版は前の版と同じく、心拍が 90 秒途切れたら・閉じた合図から 8 秒で終わる(処理中は終わらない。
-//!   一度も画面がつながっていなければ終わらない)。**スリープ中の時間は数えない**
+//! - ブラウザ版は、開いている画面が1つも無くなったら終わる(契約 §10)。閉じた合図から 8 秒、合図が途切れたときは
+//!   最後の合図が表なら 3 分・裏なら 12 時間で閉じたとみなす(ブラウザが裏のタブを休ませると合図が止まるため)。
+//!   処理中は終わらない。一度も画面がつながっていなければ終わらない。**スリープ中の時間は数えない**
+//! - **閉じた画面は閉じたまま**。あとから(または順番が逆で)「裏に回った」が届いても数え直さない。
+//!   再読み込みや「戻る」で戻った画面は、画面の側が新しい番号を名乗る(`web/static/js/health.js`)
 //! - 標準出力には通知だけを書き、書けなくても止まらない(`println!` は使わない)
 
 use std::collections::BTreeMap;
@@ -200,6 +203,31 @@ pub mod process {
 // ----------------------------------------------------------------------
 // 動いている側
 // ----------------------------------------------------------------------
+struct Page {
+    last_seen: SystemTime,
+    /// 画面が付けた順番。古い合図が遅れて届いても、表・裏を戻さない
+    seq: u64,
+    hidden: bool,
+    closed_at: Option<SystemTime>,
+}
+
+impl Page {
+    fn open(&self, now: SystemTime) -> bool {
+        let lapse = if self.hidden { app_config::HIDDEN_EXIT_SECONDS } else { app_config::IDLE_EXIT_SECONDS };
+        self.closed_at.is_none() && age(now, self.last_seen).as_secs() < lapse
+    }
+}
+
+/// 画面からの合図の中身
+#[derive(Debug, Default, Clone)]
+pub struct Signal {
+    pub page: String,
+    pub seq: u64,
+    pub hidden: bool,
+    /// ブラウザに捨てられたタブが読み直されたとき: 捨てられた画面の番号(閉じた合図を出せなかった)
+    pub replaces: String,
+}
+
 struct Live {
     mode: String,
     url: String,
@@ -207,10 +235,8 @@ struct Live {
     started: u64,
     ready: bool,
     started_at: SystemTime,
-    /// 画面の心拍(前の版の AppState.last_alive / ever_alive / bye_at)
-    ever_alive: bool,
-    last_alive: SystemTime,
-    bye_at: Option<SystemTime>,
+    /// 画面(開くたびに変わる番号 → 様子)。閉じた画面も、遅れて届く合図を見分けるために残す
+    pages: BTreeMap<String, Page>,
     test_busy: bool,
     stopping: bool,
     last_written: String,
@@ -296,9 +322,7 @@ pub fn begin(mode: &str) {
         started: process::started(pid).unwrap_or(0),
         ready: false,
         started_at: now,
-        ever_alive: false,
-        last_alive: now,
-        bye_at: None,
+        pages: BTreeMap::new(),
         test_busy,
         stopping: false,
         last_written: String::new(),
@@ -341,12 +365,10 @@ pub fn ready_desktop_once() {
 }
 
 /// 画面の心拍(/api/alive)
-pub fn alive() {
+pub fn alive(signal: &Signal) {
     let desktop = match live() {
         Some(mut l) => {
-            l.last_alive = SystemTime::now();
-            l.ever_alive = true;
-            l.bye_at = None;
+            record(&mut l.pages, signal, false, SystemTime::now());
             l.mode == "desktop"
         }
         None => false,
@@ -357,9 +379,28 @@ pub fn alive() {
 }
 
 /// 画面を閉じた合図(/api/bye)。再読込でも飛ぶので、すぐには止めない
-pub fn bye() {
+pub fn bye(signal: &Signal) {
     if let Some(mut l) = live() {
-        l.bye_at = Some(SystemTime::now());
+        record(&mut l.pages, signal, true, SystemTime::now());
+    }
+}
+
+fn record(pages: &mut BTreeMap<String, Page>, s: &Signal, closed: bool, now: SystemTime) {
+    let p = pages.entry(s.page.clone()).or_insert(Page { last_seen: now, seq: 0, hidden: s.hidden, closed_at: None });
+    if p.closed_at.is_none() {
+        p.last_seen = now;
+        if s.seq >= p.seq {
+            p.seq = s.seq;
+            p.hidden = s.hidden;
+        }
+        if closed {
+            p.closed_at = Some(now);
+        }
+    }
+    if !s.replaces.is_empty() && s.replaces != s.page {
+        if let Some(old) = pages.get_mut(&s.replaces) {
+            old.closed_at.get_or_insert(now);
+        }
     }
 }
 
@@ -367,20 +408,20 @@ fn age(now: SystemTime, then: SystemTime) -> Duration {
     now.duration_since(then).unwrap_or_default()
 }
 
-/// 前の版の `IdleMonitor.reason`: 終わるべきなら理由、まだなら空
+/// 終わるべきなら理由、まだなら空
 fn idle_reason(l: &Live, now: SystemTime, busy: bool) -> String {
-    if l.mode != "browser" || !l.ever_alive || busy {
+    if l.mode != "browser" || l.pages.is_empty() || busy {
         return String::new();
     }
-    if let Some(bye) = l.bye_at {
-        if age(now, bye).as_secs() >= app_config::BYE_GRACE_SECONDS && l.last_alive <= bye {
-            return "画面が閉じられました".into();
-        }
+    if l.pages.values().any(|p| p.open(now)) {
+        return String::new();
     }
-    if age(now, l.last_alive).as_secs() >= app_config::IDLE_EXIT_SECONDS {
-        return format!("画面の心拍が {} 秒途切れました", app_config::IDLE_EXIT_SECONDS);
+    match l.pages.values().filter_map(|p| p.closed_at).max() {
+        // 再読み込みなら、すぐに新しい画面の合図が来る
+        Some(t) if age(now, t).as_secs() < app_config::BYE_GRACE_SECONDS => String::new(),
+        Some(_) => "画面が閉じられました".into(),
+        None => "画面の心拍が途切れました".into(),
     }
-    String::new()
 }
 
 /// (止めてよいか, 理由)
@@ -435,9 +476,11 @@ fn watch() {
             }
             if gap > SLEEP_GAP {
                 // スリープから戻った: 眠っていた時間を数えない
-                l.last_alive += gap;
-                if let Some(b) = l.bye_at.as_mut() {
-                    *b += gap;
+                for p in l.pages.values_mut() {
+                    p.last_seen += gap;
+                    if let Some(t) = p.closed_at.as_mut() {
+                        *t += gap;
+                    }
                 }
                 logging::info("server.idle", &format!("スリープから戻ったとみなしました({} 秒)", gap.as_secs()));
             }
@@ -690,37 +733,82 @@ pub fn mode() -> String {
 mod tests {
     use super::*;
 
-    fn live_at(now: SystemTime) -> Live {
+    fn live_with(pages: BTreeMap<String, Page>) -> Live {
         Live {
-            mode: "browser".into(), url: String::new(), nonce: String::new(), started: 0, ready: true, started_at: now,
-            ever_alive: true, last_alive: now, bye_at: None, test_busy: false, stopping: false, last_written: String::new(),
+            mode: "browser".into(), url: String::new(), nonce: String::new(), started: 0, ready: true, started_at: SystemTime::now(),
+            pages, test_busy: false, stopping: false, last_written: String::new(),
+        }
+    }
+
+    /// (何秒に, 画面, 順番, 裏か, 閉じたか) を届いた順に受けたとき、at 秒に終わるか
+    fn ends(signals: &[(u64, &str, u64, bool, bool)], at: u64, busy: bool) -> bool {
+        let t0 = SystemTime::now();
+        let mut pages = BTreeMap::new();
+        for (t, page, seq, hidden, closed) in signals {
+            let s = Signal { page: page.to_string(), seq: *seq, hidden: *hidden, ..Default::default() };
+            record(&mut pages, &s, *closed, t0 + Duration::from_secs(*t));
+        }
+        !idle_reason(&live_with(pages), t0 + Duration::from_secs(at), busy).is_empty()
+    }
+
+    const HOUR: u64 = 3600;
+
+    #[test]
+    fn silent_page_waits_by_front_or_hidden() {
+        assert!(!ends(&[], 100 * HOUR, false), "一度も画面がつながっていなければ終わらない");
+        let front = [(0, "a", 1, false, false)];
+        assert!(!ends(&front, 179, false));
+        assert!(ends(&front, 180, false), "表は3分");
+        let hidden = [(0, "a", 1, false, false), (1, "a", 2, true, false)];
+        assert!(!ends(&hidden, 12 * HOUR, false), "裏は12時間待つ");
+        assert!(ends(&hidden, 12 * HOUR + 1, false));
+        // 表だったときの合図が、裏に回った合図に追い越されて届いた
+        assert!(!ends(&[(0, "a", 2, true, false), (1, "a", 1, false, false)], HOUR, false));
+        // 裏から戻れば、表として数える
+        assert!(ends(&[(0, "a", 1, true, false), (1, "a", 2, false, false)], 181, false));
+    }
+
+    #[test]
+    fn closed_page_stays_closed_in_any_order() {
+        let closed = (10, "a", 2, false, true);
+        for signals in [
+            vec![(0, "a", 1, false, false), closed],
+            vec![(0, "a", 1, false, false), closed, (10, "a", 3, true, false)], // 閉じた → 裏に回った
+            vec![(0, "a", 1, false, false), (10, "a", 3, true, false), closed], // 逆の順
+            vec![(0, "a", 1, true, false), closed],                             // 裏のまま閉じた
+        ] {
+            assert!(!ends(&signals, 17, false), "{signals:?}");
+            assert!(ends(&signals, 18, false), "{signals:?}");
+            assert!(!ends(&signals, 100 * HOUR, true), "処理中は終わらない");
         }
     }
 
     #[test]
-    fn idle_rules_match_previous_version() {
+    fn returned_or_second_page_keeps_running() {
+        // 再読み込み・「戻る」: 新しい番号で戻る
+        assert!(!ends(&[(0, "a", 1, false, false), (10, "a", 2, false, true), (12, "b", 1, false, false)], 60, false));
+        // 2つ開いて1つだけ閉じた(残りが裏でも)
+        assert!(!ends(&[(0, "a", 1, true, false), (0, "b", 1, false, false), (10, "b", 2, false, true)], HOUR, false));
+        assert!(ends(&[(0, "a", 1, true, false), (0, "b", 1, false, false), (10, "b", 2, false, true), (20, "a", 2, true, true)], 28, false));
+    }
+
+    #[test]
+    fn discarded_tab_does_not_linger() {
         let now = SystemTime::now();
-        let mut l = live_at(now);
-        l.ever_alive = false;
-        l.last_alive = now - Duration::from_secs(1000);
-        assert_eq!(idle_reason(&l, now, false), "", "一度も画面がつながっていなければ終わらない");
-        let mut l = live_at(now);
-        l.last_alive = now - Duration::from_secs(89);
-        assert_eq!(idle_reason(&l, now, false), "");
-        l.last_alive = now - Duration::from_secs(90);
-        assert_eq!(idle_reason(&l, now, false), "画面の心拍が 90 秒途切れました");
-        assert_eq!(idle_reason(&l, now, true), "", "処理中は終わらない");
-        let mut l = live_at(now);
-        l.last_alive = now - Duration::from_secs(20);
-        l.bye_at = Some(now - Duration::from_secs(7));
-        assert_eq!(idle_reason(&l, now, false), "");
-        l.bye_at = Some(now - Duration::from_secs(8));
-        assert_eq!(idle_reason(&l, now, false), "画面が閉じられました");
-        l.last_alive = now - Duration::from_secs(1); // 閉じた合図のあとに心拍が戻った(再読込)
-        assert_eq!(idle_reason(&l, now, false), "");
-        let mut l = live_at(now);
+        let mut pages = BTreeMap::new();
+        record(&mut pages, &Signal { page: "old".into(), seq: 1, hidden: true, ..Default::default() }, false, now);
+        let new = Signal { page: "new".into(), seq: 1, replaces: "old".into(), ..Default::default() };
+        record(&mut pages, &new, false, now);
+        assert!(pages["new"].open(now) && !pages["old"].open(now));
+    }
+
+    #[test]
+    fn desktop_ends_by_window() {
+        let now = SystemTime::now();
+        let mut pages = BTreeMap::new();
+        record(&mut pages, &Signal::default(), true, now - Duration::from_secs(1000));
+        let mut l = live_with(pages);
         l.mode = "desktop".into();
-        l.last_alive = now - Duration::from_secs(1000);
-        assert_eq!(idle_reason(&l, now, false), "", "デスクトップ版は窓で終わる");
+        assert_eq!(idle_reason(&l, now, false), "");
     }
 }

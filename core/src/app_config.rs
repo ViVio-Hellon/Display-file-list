@@ -21,7 +21,9 @@ pub const HOST: &str = "127.0.0.1";
 pub const ENV_LOCAL_DIR: &str = "FILELIST_TOOL_LOCAL_DIR";
 /// 画面の心拍の間隔・途切れたら終わるまで・閉じた合図から終わるまで(config/app.json の monitoring)
 pub const HEARTBEAT_SECONDS: u64 = 20;
-pub const IDLE_EXIT_SECONDS: u64 = 90;
+/// 画面の合図が途切れたとき、閉じたとみなすまで(最後の合図が表のとき・裏のとき。連携契約 v1 §10)
+pub const IDLE_EXIT_SECONDS: u64 = 180;
+pub const HIDDEN_EXIT_SECONDS: u64 = 12 * 60 * 60;
 pub const BYE_GRACE_SECONDS: u64 = 8;
 
 /// 元の設定ファイル(版・アプリIDの出どころ)。exe に埋め込む
@@ -78,10 +80,10 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(APP_JSON).unwrap();
         assert_eq!(v["app_id"], APP_ID);
         assert_eq!(v["display_name"], DISPLAY_NAME);
-        assert_eq!(v["version"], VERSION);
         assert_eq!(v["local_dir_name"], LOCAL_DIR_NAME);
         assert_eq!(v["monitoring"]["heartbeat_seconds"], HEARTBEAT_SECONDS);
         assert_eq!(v["monitoring"]["idle_exit_seconds"], IDLE_EXIT_SECONDS);
+        assert_eq!(v["monitoring"]["hidden_exit_seconds"], HIDDEN_EXIT_SECONDS);
         assert_eq!(v["monitoring"]["bye_grace_seconds"], BYE_GRACE_SECONDS);
     }
 }

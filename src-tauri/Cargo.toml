@@ -6,7 +6,7 @@
 # 配るときの名前は「ファイル名一覧取得.exe」。詳しくは docs/デスクトップ版.md
 [package]
 name = "filelist-tool-desktop"
-version = "3.0.0"
+version.workspace = true
 edition = "2021"
 publish = false
 

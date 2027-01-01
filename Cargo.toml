@@ -3,6 +3,10 @@
 members = ["core", "src-tauri"]
 resolver = "2"
 
+# 版はここだけで決める。exe の版情報・--version・画面・ログ・通知は、すべてここから作る
+[workspace.package]
+version = "3.0.1"
+
 [profile.release]
 opt-level = "s"
 lto = true

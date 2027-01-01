@@ -11,7 +11,7 @@
 //! 2. **前の版(Python)のデータを引き継ぐ**: 前の版が書いた設定・出来事・なぜなぜを置いてから起動し、画面の API で見える
 //! 3. デスクトップ版が起動して画面(/)を開く。**ポートで待ち受けない**。--status は desktop・ready
 //! 4. 2つ目の exe は窓を開かずに終わる。デスクトップ版が動いている間、ブラウザ版は止まる
-//! 5. --stop でデスクトップ版が終わる
+//! 5. --stop でデスクトップ版が終わる。起動した直後(画面がまだ答えない間)でも、10秒ほどで止まる
 //! 6. ブラウザ版(--browser --launcher-protocol 1): ready の url・/api/health・画面・一覧。2つ目は reused
 //! 7. 処理中(LAUNCHER_CONTRACT_TEST_BUSY)は --stop が 3、--stop --force で止まる
 //! 8. ブラウザ版は画面を閉じた合図(/api/bye)から少しで自分で終わる
@@ -266,7 +266,7 @@ fn exe_smoke() {
 
     // 1) 診断
     let (code, out) = finish(command(&exe, &root, &["--version"]), 60);
-    fail(code == Some(0) && out.contains("3.0.0"), format!("1) --version: {code:?} {}", out.trim()));
+    fail(code == Some(0) && out.contains(flt_core::app_config::VERSION), format!("1) --version: {code:?} {}", out.trim()));
     let (code, out) = finish(command(&exe, &root, &["--check"]), 60);
     fail(code == Some(0) && out.contains("[OK] ローカル領域"), format!("1) --check: {code:?} {}", out.replace('\n', " / ")));
 
@@ -286,6 +286,15 @@ fn exe_smoke() {
         let (code, out) = finish(command(&exe, &root, &["--stop"]), 60);
         fail(code == Some(0), format!("5) --stop: {code:?} {}", out.trim()));
         fail(wait_until(20, || !alive(pid)), "5) デスクトップ版が終わった".into());
+
+        // 起動した直後に止める(画面の答えが無くても、処理中でないことはアプリ自身が知っている)
+        let desk = Kill(command(&exe, &root, &[]).spawn().expect("exe を起こせません"));
+        let pid = desk.0.id();
+        let seen = wait_until(60, || finish(command(&exe, &root, &["--status"]), 30).0 != Some(1));
+        let t = Instant::now();
+        let (code, out) = finish(command(&exe, &root, &["--stop"]), 60);
+        let sec = t.elapsed().as_secs_f32();
+        fail(seen && code == Some(0) && sec < 15.0 && wait_until(5, || !alive(pid)), format!("5) 起動した直後の --stop: {code:?} {sec:.1}秒 {}", out.trim()));
     }
 
     // 6) 2) ブラウザ版(ランチャー管理下)

@@ -21,6 +21,11 @@ foreach ($name in @('Start.vbs', 'start.bat', 'stop.bat', 'launcher_check.bat', 
 Copy-Item -Recurse (Join-Path $root 'docs') (Join-Path $Out 'docs')
 $py = @(Get-ChildItem -Recurse $Out -Include *.py, *.pyc, *.pyw)
 if ($py.Count -gt 0) { Write-Host "Python files found: $($py -join ', ')"; exit 1 }
+# The version is decided in Cargo.toml only. The exe must carry the same one.
+$want = [regex]::Match((Get-Content (Join-Path $root 'Cargo.toml') -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
+$got = (Get-Item (Join-Path $Out 'FileListTool.exe')).VersionInfo.ProductVersion
+if (-not $want -or -not $got -or -not $got.StartsWith($want)) { Write-Host "Version mismatch: Cargo.toml $want / exe $got"; exit 1 }
+Write-Host "version: $got"
 Write-Host "dist: $Out"
 Get-ChildItem -Recurse $Out | ForEach-Object { Write-Host ('  ' + $_.FullName.Substring((Resolve-Path $Out).Path.Length)) }
 exit 0

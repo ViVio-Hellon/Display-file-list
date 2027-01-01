@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "FileListTool",
-  "version": "3.0.0",
   "identifier": "jp.filelisttool.desktop",
   "build": {
     "frontendDist": "boot"

@@ -556,13 +556,20 @@ fn ok() -> Reply {
     Reply::json(&json!({"ok": true}), 200)
 }
 
-fn api_alive(_app: &App, _req: &Req) -> R {
-    control::alive();
+/// 画面の合図の中身。読めなくても合図としては受ける
+fn signal(req: &Req) -> control::Signal {
+    let v: Value = serde_json::from_slice(&req.body).unwrap_or_default();
+    let text = |k: &str| v[k].as_str().unwrap_or("").to_string();
+    control::Signal { page: text("page"), seq: v["seq"].as_u64().unwrap_or(0), hidden: v["hidden"].as_bool().unwrap_or(false), replaces: text("replaces") }
+}
+
+fn api_alive(_app: &App, req: &Req) -> R {
+    control::alive(&signal(req));
     Ok(ok())
 }
 
-fn api_bye(_app: &App, _req: &Req) -> R {
-    control::bye();
+fn api_bye(_app: &App, req: &Req) -> R {
+    control::bye(&signal(req));
     Ok(ok())
 }
 

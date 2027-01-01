@@ -1,14 +1,14 @@
 {
   "app_id": "nlm.file-list-tool",
   "display_name": "ファイル名一覧取得",
-  "version": "3.0.0",
   "monitor_level": 1,
 
   "local_dir_name": "FileListTool",
 
   "monitoring": {
     "heartbeat_seconds": 20,
-    "idle_exit_seconds": 90,
+    "idle_exit_seconds": 180,
+    "hidden_exit_seconds": 43200,
     "bye_grace_seconds": 8
   }
 }
