@@ -72,9 +72,18 @@ jobs:
         if: (success() || failure()) && steps.build.outcome == 'success'
         shell: pwsh
         run: |
+          Get-Process msedgewebview2, FileListTool -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "leftover: $($_.Name) $($_.Id)" }
           $env:FLT_E2E_EXE = "dist/FileListTool.exe"
           $env:FLT_E2E_NATIVE_DRIVER = (Resolve-Path "edgedriver/msedgedriver.exe").Path
           cargo test -p flt-core --test e2e_window -- --nocapture
+      # 窓の試験が落ちたときの手がかり: 残っている WebView2 のプロセス(起こし方)と DevToolsActivePort の置き場所
+      - name: 窓の試験の手がかり
+        if: failure() && steps.build.outcome == 'success'
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' or Name='FileListTool.exe' or Name='msedgedriver.exe'" | Select-Object ProcessId, ParentProcessId, CommandLine | Format-List | Out-String -Width 4000 | Write-Host
+          Get-ChildItem -Path $env:LOCALAPPDATA, $env:TEMP -Recurse -Filter DevToolsActivePort -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName }
+          Get-ChildItem -Path $env:LOCALAPPDATA -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*filelist*' } | ForEach-Object { Write-Host "data: $($_.FullName)"; Get-ChildItem $_.FullName -Recurse -Depth 2 | ForEach-Object { Write-Host "  $($_.FullName)" } }
       - uses: actions/upload-artifact@v4
         if: (success() || failure()) && steps.build.outcome == 'success'
         with:
