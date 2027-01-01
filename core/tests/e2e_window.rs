@@ -108,6 +108,21 @@ fn wait_for<T>(seconds: u64, mut f: impl FnMut() -> Option<T>) -> Option<T> {
     }
 }
 
+/// 窓の試験の置き場所(始められないときの手がかりを読むため)
+static DIAG: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// 始められないときの手がかり: tauri-driver の出力と、exe の起動の記録
+fn diagnostics() -> String {
+    let Some(root) = DIAG.get() else { return String::new() };
+    let mut out = String::new();
+    for name in ["driver.out.txt", "driver.err.txt", "local/logs/launcher.log"] {
+        let text = std::fs::read_to_string(root.join(name)).unwrap_or_else(|e| format!("(読めません: {e})"));
+        let tail: String = text.chars().rev().take(3000).collect::<Vec<_>>().into_iter().rev().collect();
+        out.push_str(&format!("---- {name}\n{tail}\n"));
+    }
+    out
+}
+
 struct Window {
     sid: String,
 }
@@ -117,7 +132,7 @@ impl Window {
         let caps = json!({"capabilities": {"alwaysMatch": {"tauri:options": {"application": exe.display().to_string()}}}});
         let v = wd("POST", "/session", Some(&caps));
         let sid = v["sessionId"].as_str().unwrap_or_default().to_string();
-        assert!(!sid.is_empty(), "窓の試験を始められません(WebDriver の答え): {v}");
+        assert!(!sid.is_empty(), "窓の試験を始められません(WebDriver の答え): {v}\n{}", diagnostics());
         Window { sid }
     }
     fn s(&self, p: &str) -> String {
@@ -274,7 +289,9 @@ fn window_e2e() {
     } else if cfg!(not(windows)) {
         args.extend(["--native-driver".into(), "/usr/bin/WebKitWebDriver".into()]);
     }
-    let driver = Kill(Command::new("tauri-driver").args(&args).stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("tauri-driver を起こせません"));
+    let _ = DIAG.set(root.clone());
+    let (dout, derr) = (std::fs::File::create(root.join("driver.out.txt")).unwrap(), std::fs::File::create(root.join("driver.err.txt")).unwrap());
+    let driver = Kill(Command::new("tauri-driver").args(&args).stdout(dout).stderr(derr).spawn().expect("tauri-driver を起こせません"));
     std::thread::sleep(Duration::from_secs(2));
     let mut failures = Vec::new();
     let mut check = |good: bool, what: String| {
