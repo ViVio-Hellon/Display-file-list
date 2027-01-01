@@ -211,6 +211,24 @@ fn reason_page(message: &str, hint: &str) -> String {
     )
 }
 
+/// WebDriver(msedgedriver)が窓の試験で渡す WebView2 の起こし方を、窓に渡す(Windows)。
+/// Tauri(wry)は WebView2 に自分の起こし方と置き場所を渡すので、環境変数 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` が
+/// 効かない。ふだん(環境変数が無いとき)は何も変えない
+fn webdriver_args<R: tauri::Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) -> WebviewWindowBuilder<'_, R, M> {
+    #[cfg(windows)]
+    {
+        let extra = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
+        if !extra.trim().is_empty() {
+            let mut b = builder.additional_browser_args(&format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection {extra}"));
+            if let Some(dir) = extra.split_whitespace().find_map(|a| a.strip_prefix("--user-data-dir=")) {
+                b = b.data_directory(std::path::PathBuf::from(dir.trim_matches('"')));
+            }
+            return b;
+        }
+    }
+    builder
+}
+
 fn html_response(body: String) -> Response<Vec<u8>> {
     Response::builder().status(StatusCode::OK).header("Content-Type", "text/html; charset=utf-8").body(body.into_bytes()).unwrap()
 }
@@ -221,7 +239,7 @@ fn run_reason_window(message: String, hint: String) -> ! {
     let app = tauri::Builder::default()
         .register_uri_scheme_protocol("app", move |_ctx, _req| html_response(page.clone()))
         .setup(|app| {
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(START_URL.parse().expect("URL")))
+            webdriver_args(WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(START_URL.parse().expect("URL"))))
                 .title(TITLE)
                 .inner_size(820.0, 560.0)
                 .center()
@@ -304,7 +322,7 @@ fn run_desktop() {
             // --stop・画面の「終了」で止まるとき: 窓を閉じて終わる
             let handle = app.handle().clone();
             control::set_exit_hook(move || handle.exit(0));
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(START_URL.parse().expect("URL")))
+            webdriver_args(WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(START_URL.parse().expect("URL"))))
                 .title(TITLE)
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(900.0, 600.0)
