@@ -16,7 +16,7 @@
 | 3 | Python の答えを見本として固める(`tests/golden/python_answers.json`) | 済(下の 4) |
 | 4 | 小さい機能から Rust へ。見本と比べる | 済(F1〜F16 すべて。見本と一致) |
 | 5 | Python を取り除く | 済(残りの Python は 0 行。見本の JSON だけ残す) |
-| 6 | Windows の Actions(画面の操作・契約の確認・前の版のデータの引き継ぎ・Python の無い起動) | `.github/workflows/desktop-windows.yml`(結果は下の 9) |
+| 6 | Windows の Actions(画面の操作・契約の確認・前の版のデータの引き継ぎ・Python の無い起動) | 済(すべて通った。下の 9) |
 
 ## 2. 機能の一覧と移し先
 
@@ -85,6 +85,7 @@
 | D11 | 固定ポート(8753)をやめ、`config/app.json` から `server` の欄を外した | 契約 §4(ポート0)。版は 3.0.0 に |
 | D12 | 起動の入口(`Start.vbs`・`start.bat`・`stop.bat`)は exe を呼ぶだけにした。`launcher_check.bat`・`launcher_stop.bat` を足した(`start "" /b /wait`) | 契約 §8。CP932 + CRLF・chcp の前は ASCII のまま |
 | D13 | 窓の試験(`tools/desktop_e2e.py`)と exe の起動試験(`scripts/desktop_smoke.py`)は Rust の試験(`core/tests/e2e_window.rs`・`smoke_exe.rs`)にした | Python を残さないため。中身(確かめる項目)は同じかそれ以上 |
+| D15 | 窓の試験のときだけ、WebDriver(msedgedriver)が渡す WebView2 の起こし方(`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`)を窓に渡す。ふだん(環境変数が無いとき)は何も変えない | Tauri が WebView2 に自分の起こし方を渡すので、環境変数だけでは効かず、Windows で窓の試験が始まらなかった |
 | D14 | 画面の JS の試験(`tests/js/*.mjs`)は JS のまま残し、Rust の試験から node で動かす(node が無ければ飛ばす) | 画面の JS はそのまま使うので、試験も JS のまま |
 
 ## 6. 前の版からの引き継ぎ
@@ -122,3 +123,9 @@
 標準出力の確認(`contract/stdout_probe.ps1`)→ **連携契約 v1 の確認**(`contract/contract_check.ps1 -AppId nlm.file-list-tool -Strict`)→
 **exe の起動試験**(PATH から Python を外して起動・**前の版のデータの引き継ぎ**・待ち受けない・すみ分け・`--status` / `--stop`・処理中は 3・
 前の版が動いていれば起動しない)→ **窓の操作**(tauri-driver + msedgedriver)。成果物 `FileListTool-windows` に配る形が入る。
+
+結果(2027-01-01、run 53078157113): **すべて通った**。core の試験(見本との比べを含む)・exe の試験・配る形・標準出力・
+連携契約 v1(`-Strict`)・exe の起動試験 30 項目・窓の操作 14 項目(WebView2 158 と同じ版の msedgedriver)。
+
+Windows で見本と比べるときは、区切り(`\` と `/`)・端末の名前・OS が返す理由の文(「このフォルダに書けません(…)」の中)だけを、
+比べる前に両方そろえる(見本は Linux の Python で作ったため)。
